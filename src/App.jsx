@@ -1,15 +1,20 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Chess } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
-import { BrainCircuit, Activity, RotateCcw, Play, CheckCircle, ShieldAlert, Cpu } from 'lucide-react';
+import { BrainCircuit, Activity, RotateCcw, ShieldAlert, Cpu, SquareIcon } from 'lucide-react';
+
+const DARK_SQUARE_STYLE = { backgroundColor: '#475569' };
+const LIGHT_SQUARE_STYLE = { backgroundColor: '#94a3b8' };
 
 export default function App() {
-  const [game, setGame] = useState(new Chess());
-  const [fen, setFen] = useState(game.fen());
-  const [history, setHistory] = useState([game.fen()]);
+  const [game, setGame] = useState(() => new Chess());
+  const [fen, setFen] = useState(() => new Chess().fen());
+  const [history, setHistory] = useState(() => [new Chess().fen()]);
   const [historyIndex, setHistoryIndex] = useState(0);
-  
+
   const workerRef = useRef(null);
+  const makeBotMoveRef = useRef(null);
+  const coachModeRef = useRef('Aggressive Novice');
 
   // Coach & Psych
   const [coachMode, setCoachMode] = useState('Aggressive Novice');
@@ -17,13 +22,16 @@ export default function App() {
   const [tilt, setTilt] = useState(10);
   const [risk, setRisk] = useState(40);
 
+  // Keep coachMode ref in sync
+  coachModeRef.current = coachMode;
+
   useEffect(() => {
     workerRef.current = new Worker('/stockfish-nnue-16-single.js');
     workerRef.current.onmessage = (e) => {
       const line = typeof e.data === 'string' ? e.data : '';
       if (line.includes('bestmove')) {
         const moveStr = line.split(' ')[1];
-        if (moveStr && moveStr !== '(none)') makeBotMove(moveStr);
+        if (moveStr && moveStr !== '(none)') makeBotMoveRef.current?.(moveStr);
       }
     };
     workerRef.current.postMessage('uci');
@@ -39,17 +47,22 @@ export default function App() {
     const from = moveStr.substring(0, 2);
     const to = moveStr.substring(2, 4);
     const promo = moveStr.length > 4 ? moveStr.substring(4, 5) : undefined;
-    
+
     // Simulate personality blunders
     let finalMove = { from, to, promotion: promo };
     const legalMoves = gameCopy.moves({ verbose: true });
 
     if (coachMode === 'Aggressive Novice' && Math.random() < 0.3) {
-      // Pick a random capturing move if it exists
       const captures = legalMoves.filter(m => m.captured);
       if (captures.length > 0) {
         finalMove = captures[Math.floor(Math.random() * captures.length)];
         addMessage("Aggressive Novice blindly took a piece! A psychological blunder.", "info");
+      }
+    } else if (coachMode === 'Positional Grandmaster' && Math.random() < 0.15) {
+      const quietMoves = legalMoves.filter(m => !m.captured && !m.san.includes('+'));
+      if (quietMoves.length > 0) {
+        finalMove = quietMoves[Math.floor(Math.random() * quietMoves.length)];
+        addMessage("Positional Grandmaster plays a quiet prophylactic move.", "info");
       }
     } else if (coachMode === 'Chaotic Humanoid' && Math.random() < 0.2) {
        finalMove = legalMoves[Math.floor(Math.random() * legalMoves.length)];
@@ -60,24 +73,26 @@ export default function App() {
       gameCopy.move(finalMove);
       commitMove(gameCopy);
     } catch(e) {
-      // Fallback
+      console.warn('Bot move failed, ignoring:', e);
     }
   }
+
+  // Keep makeBotMove ref in sync
+  makeBotMoveRef.current = makeBotMove;
 
   function commitMove(gameCopy) {
     const newFen = gameCopy.fen();
     setGame(gameCopy);
     setFen(newFen);
-    
-    setHistory(prev => {
-      const newHistory = [...prev.slice(0, historyIndex + 1), newFen];
-      setHistoryIndex(newHistory.length - 1);
-      return newHistory;
-    });
+
+    const newHistory = [...history.slice(0, historyIndex + 1), newFen];
+    setHistory(newHistory);
+    setHistoryIndex(newHistory.length - 1);
   }
 
   function makeMove(move) {
-    let gameCopy = new Chess(history[historyIndex]);
+    if (game.isGameOver()) return false;
+    let gameCopy = new Chess(game.fen());
     try {
       let result = gameCopy.move(move);
       if (!result) return false;
@@ -87,14 +102,15 @@ export default function App() {
       // Trigger bot
       setTimeout(() => {
         let depth = 15;
-        if (coachMode === 'Aggressive Novice') depth = 1;
-        if (coachMode === 'Russian School Tactician') depth = 18;
+        if (coachModeRef.current === 'Aggressive Novice') depth = 1;
+        if (coachModeRef.current === 'Positional Grandmaster') depth = 15;
+        if (coachModeRef.current === 'Russian School Tactician') depth = 18;
         workerRef.current?.postMessage(`position fen ${gameCopy.fen()}`);
         workerRef.current?.postMessage(`go depth ${depth}`);
       }, 500);
-      
+
       return true;
-    } catch(e) { return false; }
+    } catch(e) { console.warn('Player move failed:', e); return false; }
   }
 
   function simulateCoach(move, newFen) {
@@ -125,10 +141,10 @@ export default function App() {
     }
   }
 
-  function onDrop(sourceSquare, targetSquare, piece) {
+  const onDrop = useCallback((sourceSquare, targetSquare, piece) => {
     let promotion = piece[1]?.toLowerCase() ?? 'q';
     return makeMove({ from: sourceSquare, to: targetSquare, promotion });
-  }
+  }, [game, history, historyIndex, coachMode]);
 
   function loadMission(fenStr, title) {
     const newGame = new Chess(fenStr);
@@ -139,6 +155,30 @@ export default function App() {
     addMessage(`New Mission: ${title}`, "info");
   }
 
+  function handleNewGame() {
+    const fresh = new Chess();
+    setGame(fresh);
+    setFen(fresh.fen());
+    setHistory([fresh.fen()]);
+    setHistoryIndex(0);
+    setMessages([{id: Date.now(), text: "New game started. Good luck!", type: "info"}]);
+    setTilt(10);
+    setRisk(40);
+  }
+
+  function getGameStatus() {
+    if (game.isCheckmate()) {
+      const winner = game.turn() === 'w' ? 'Black' : 'White';
+      return { text: `Checkmate! ${winner} wins.`, className: 'text-red-400 font-bold' };
+    }
+    if (game.isStalemate()) return { text: 'Stalemate — Draw', className: 'text-amber-400' };
+    if (game.isDraw()) return { text: 'Draw', className: 'text-amber-400' };
+    if (game.isCheck()) return { text: 'Check!', className: 'text-orange-400 font-semibold' };
+    return { text: game.turn() === 'w' ? 'White to move' : 'Black to move', className: 'text-slate-400' };
+  }
+
+  const status = getGameStatus();
+
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 font-sans p-4 flex flex-col md:flex-row gap-6">
       <aside className="md:w-80 flex flex-col gap-4">
@@ -147,10 +187,10 @@ export default function App() {
             <Cpu className="text-teal-400" />
             <h2 className="text-xl font-bold tracking-tight">AI Mentor</h2>
           </div>
-          
+
           <label className="block text-sm text-slate-400 mb-1">Personality</label>
-          <select 
-            value={coachMode} 
+          <select
+            value={coachMode}
             onChange={e => setCoachMode(e.target.value)}
             className="w-full bg-slate-900 border border-slate-700 rounded-lg p-2 text-sm text-slate-200 mb-4 focus:ring-2 focus:ring-teal-500"
           >
@@ -184,7 +224,7 @@ export default function App() {
 
         <div className="flex-1 bg-slate-800 rounded-xl p-5 border border-slate-700 shadow-xl flex flex-col overflow-hidden max-h-[400px]">
           <h3 className="font-bold mb-4 flex items-center gap-2">
-            <BrainCircuit className="text-teal-400" size={18}/> 
+            <BrainCircuit className="text-teal-400" size={18}/>
             Live Analysis
           </h3>
           <div className="flex-1 overflow-y-auto space-y-3 pr-2">
@@ -219,17 +259,19 @@ export default function App() {
         <div className="w-full max-w-[65vh] aspect-square mt-20 relative px-4">
           <div className="absolute inset-0 bg-gradient-to-br from-slate-700 to-slate-800 rounded-xl shadow-2xl transform scale-105 opacity-50 blur-lg"></div>
           <div className="relative rounded-xl overflow-hidden shadow-2xl border-4 border-slate-800">
-            <Chessboard 
-              position={fen} 
+            <Chessboard
+              position={fen}
               onPieceDrop={onDrop}
-              customDarkSquareStyle={{ backgroundColor: '#475569' }}
-              customLightSquareStyle={{ backgroundColor: '#94a3b8' }}
+              customDarkSquareStyle={DARK_SQUARE_STYLE}
+              customLightSquareStyle={LIGHT_SQUARE_STYLE}
               animationDuration={200}
             />
           </div>
         </div>
 
-        <div className="mt-8 bg-slate-800 border border-slate-700 p-2 pl-4 rounded-full flex items-center gap-6 shadow-xl">
+        <div className={`mt-4 text-sm ${status.className}`}>{status.text}</div>
+
+        <div className="mt-4 bg-slate-800 border border-slate-700 p-2 pl-4 rounded-full flex items-center gap-6 shadow-xl">
           <span className="text-sm font-medium text-slate-400">
             Time Rewind <span className="font-mono text-xs ml-1 bg-slate-700 px-2 py-1 rounded">{historyIndex}/{history.length - 1}</span>
           </span>
@@ -239,6 +281,9 @@ export default function App() {
             </button>
             <button onClick={handleRewindForward} disabled={historyIndex === history.length - 1} className="p-2 hover:bg-slate-700 rounded-full disabled:opacity-50 transition-colors transform scale-x-[-1]">
               <RotateCcw size={20} className="w-5 h-5"/>
+            </button>
+            <button onClick={handleNewGame} className="p-2 hover:bg-slate-700 rounded-full transition-colors ml-2" title="New Game">
+              <SquareIcon size={20} className="w-5 h-5 text-teal-400"/>
             </button>
           </div>
         </div>
