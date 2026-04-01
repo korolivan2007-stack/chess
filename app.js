@@ -500,7 +500,9 @@ function generatePseudoMoves(srcBoard, r, c, color, state) {
     const oneR = r + dir;
     if (inside(oneR, c) && !srcBoard[oneR][c]) {
       if (oneR === promotionRow) {
-        moves.push({ from: { r, c }, to: { r: oneR, c }, promotion: "q" });
+        for (const promo of ["q", "r", "b", "n"]) {
+          moves.push({ from: { r, c }, to: { r: oneR, c }, promotion: promo });
+        }
       } else {
         moves.push({ from: { r, c }, to: { r: oneR, c } });
       }
@@ -517,7 +519,9 @@ function generatePseudoMoves(srcBoard, r, c, color, state) {
       const target = srcBoard[nr][nc];
       if (target && pieceColor(target) === enemy) {
         if (nr === promotionRow) {
-          moves.push({ from: { r, c }, to: { r: nr, c: nc }, promotion: "q" });
+          for (const promo of ["q", "r", "b", "n"]) {
+            moves.push({ from: { r, c }, to: { r: nr, c: nc }, promotion: promo });
+          }
         } else {
           moves.push({ from: { r, c }, to: { r: nr, c: nc } });
         }
@@ -598,6 +602,7 @@ function generatePseudoMoves(srcBoard, r, c, color, state) {
       if (
         r === row && c === 4 && rights.kingSide &&
         !srcBoard[row][5] && !srcBoard[row][6] && srcBoard[row][7] === `${color}r` &&
+        !isSquareAttacked(srcBoard, row, 4, enemy) &&
         !isSquareAttacked(srcBoard, row, 5, enemy) &&
         !isSquareAttacked(srcBoard, row, 6, enemy)
       ) {
@@ -607,6 +612,7 @@ function generatePseudoMoves(srcBoard, r, c, color, state) {
       if (
         r === row && c === 4 && rights.queenSide &&
         !srcBoard[row][1] && !srcBoard[row][2] && !srcBoard[row][3] && srcBoard[row][0] === `${color}r` &&
+        !isSquareAttacked(srcBoard, row, 4, enemy) &&
         !isSquareAttacked(srcBoard, row, 3, enemy) &&
         !isSquareAttacked(srcBoard, row, 2, enemy)
       ) {
