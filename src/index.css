@@ -2,8 +2,165 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg: #111111;
+  --panel: #1a1a1a;
+  --panel-soft: #242424;
+  --panel-strong: #2a2a2a;
+  --text: #ffffff;
+  --muted: #a0a0a0;
+  --accent: #d2a45a; /* A soft gold/wood color similar to 'NEW GAME' button */
+  --accent-hover: #b88d4c;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+}
+
 @layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
-    @apply bg-slate-50 text-slate-900;
+    margin: 0;
+    min-height: 100vh;
+    color: var(--text);
+    font-family: "Inter", "Roboto", "Segoe UI", sans-serif;
+    background: var(--bg);
+  }
+
+  #root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  ::selection {
+    background: rgba(210, 164, 90, 0.3);
+  }
+
+  input[type='range'] {
+    appearance: none;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+
+  input[type='range']::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+}
+
+@layer components {
+  .app-shell {
+    position: relative;
+    width: 100%;
+    margin: 0 auto;
+  }
+
+  .paper-sheet,
+  .paper-card,
+  .paper-card-soft {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--text);
+  }
+
+  .paper-card-soft {
+    background: var(--panel-soft);
+  }
+
+  .paper-rule {
+    height: 1px;
+    background: var(--line);
+  }
+
+  .paper-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    background: var(--panel-soft);
+    color: var(--accent);
+  }
+
+  .paper-chip {
+    background: var(--panel-strong);
+    color: var(--text);
+  }
+
+  .paper-chip-muted {
+    background: var(--panel-soft);
+    color: var(--muted);
+  }
+
+  .paper-button,
+  .paper-button-ghost,
+  .paper-button-soft {
+    transition: all 150ms ease;
+    border-radius: 8px;
+    font-weight: 500;
+  }
+
+  .paper-button {
+    background: var(--accent);
+    color: #111111;
+  }
+
+  .paper-button:hover {
+    background: var(--accent-hover);
+  }
+
+  .paper-button-ghost {
+    background: transparent;
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+  }
+
+  .paper-button-ghost:hover {
+    background: var(--line);
+  }
+
+  .paper-button-soft {
+    background: var(--panel-soft);
+    color: var(--text);
+  }
+
+  .paper-button-soft:hover {
+    background: var(--panel-strong);
+  }
+  
+  .game-board-stage {
+    width: min(100%, calc(100svh - 200px), 640px);
+    margin: 0 auto;
+  }
+
+  .analysis-shell {
+    min-height: 0;
   }
 }
